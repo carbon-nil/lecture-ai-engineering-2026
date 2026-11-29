@@ -15,6 +15,7 @@
 import argparse
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from app import tools
 
@@ -28,6 +29,18 @@ server = MCPServer(
 server.tool()(tools.search_glossary)
 
 # TODO(宿題・基礎): get_lecture_summary も公開しよう
+
+# make_quiz
+# 範囲外の回は ToolError にする
+@server.tool(description=tools.make_quiz.__doc__)
+def make_quiz(lecture: int) -> str:
+    available = sorted({e["lecture"] for e in tools.load_glossary()})
+    if lecture not in available:
+        raise ToolError(
+            f"第 {lecture} 回の確認問題が見つかりませんでした。\n"
+            f"用意されている回: {', '.join(map(str, available))}"
+        )
+    return tools.make_quiz(lecture)
 
 
 def main() -> None:
