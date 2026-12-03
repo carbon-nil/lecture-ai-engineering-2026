@@ -71,13 +71,39 @@
 
 ## 宿題
 
-<!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
+- どこまで進んだか：基礎
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
-- 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+### 基礎の記録
+- 2026-12-03 02:51 UTC に「Amazon Bedrock とは何ですか？簡単に教えて」を送った
+- モデル： `us.amazon.nova-lite-v1:0` 
+- 入力 11 ・出力 260 トークン、`Duration` 4012 ms（`Init Duration` 357 ms を含む）
+- 公開範囲
+  | 対象 | 誰が使えるか | 確かめたこと |
+  |---|---|---|
+  | 画面（CloudFront） | URL を知る人なら誰でも開ける | ログインなしで `index.html` が 200 。S3 を直接開くと 403 |
+  | API（`POST /chat`） | ログインした人だけ | ログインなしでは 401 |
+  | サインアップ | 誰もできない | `aws cognito-idp sign-up` が `SignUp is not permitted for this user pool` |
+  ログインしないと、質問を送れない（Bedrock を呼べない）
+- 構成（`terraform state list` の主なもの）
+  | 役割 | リソース |
+  |---|---|
+  | 画面の配信 | `aws_cloudfront_distribution.website` |
+  | 画面ファイルの保存 | `aws_s3_bucket.website` 、`aws_s3_object.*`（4 個） |
+  | 利用者の認証 | `aws_cognito_user_pool.chatbot` 、`aws_cognito_user.allowed[0]` |
+  | API の入口 | `aws_api_gateway_rest_api.chatbot` 、`aws_api_gateway_authorizer.cognito` 、`aws_api_gateway_stage.prod` |
+  | アプリの処理 | `aws_lambda_function.chat` |
+  | 回答の生成 | 専用のリソースはない。`aws_iam_role_policy.chat_lambda_bedrock`（権限）と環境変数 `MODEL_ID` |
+  | ログ | `aws_cloudwatch_log_group.chat_lambda`（保持 7 日） |
+- 月額試算
+  - 前提
+    - 100 人 × 1 日 10 回 × 20 日 = 月 20,000 回
+    - 1 回あたり入力 11 ・出力 260 トークン（実測から）
+  - 単価：入力 $0.06 ・出力 $0.24 / 1m tok（Nova-lite、us-east-1）
+  - 推論の月額：20,000 ×（11 × $0.06 ＋ 260 × $0.24）/ 1m ≒ **$1.26**
+- AI ツールを使った箇所と、自分で確かめた範囲
+  - Claude Code が質問の提案と料金の調査（公式の料金ページと価格表）を行った
+- 気づき・疑問
+  - 入出力の文字数の兼ね合いもあり、推論の料金はほぼ出力の文字数で決まりそう
 
 ### 実装 の記録
 
