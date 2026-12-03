@@ -2,25 +2,72 @@
 
 ## 演習
 
-<!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
-
-- STEP 3 の plan の最後の行：
+- STEP 3 の plan の最後の行：`Plan: 36 to add, 0 to change, 0 to destroy.`
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+  # aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "yr8KS91rKOG5qhpSU52R/WVXcLel5qjRTdAml51NOro="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+- STEP 4 の apply の最後の行：`Apply complete! Resources: 36 added, 0 changed, 0 destroyed.`
+- STEP 4 の `cloudfront_distribution_id`：`ERANECR2TYZOU`
+- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：`HTTP/2 401`
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-03T02:51:50.444000+00:00 2026/12/03/[$LATEST]c7c93b5e96cb4271a2c8f085f99a4cfe Using model: us.amazon.nova-lite-v1:0
+2026-12-03T02:51:52.688000+00:00 2026/12/03/[$LATEST]c7c93b5e96cb4271a2c8f085f99a4cfe Bedrock response: {"output": {"message": {"content": [{"text": "Amazon Bedrock は、Amazon Web Services (AWS) が提供する新しい人工知能（AI）および機械学習（ML）サービスです。以下に簡単に説明します：\n\n1. **AI/MLの基盤サービス**: Amazon Bedrockは、企業や開発者が人工知能モデルを開発、訓練、デプロイするための基盤を提供します。\n\n2. **幅広いモデルサポート**: 様々なAIモデルとツールをサポートしており、大規模言語モデル（LLM）からカスタムモデルまで多岐にわたります。\n\n3. **柔軟性とカスタマイズ性**: 開発者は、AWSのインフラストラクチャとツールを使用して、独自のAIモデルを構築し、カスタマイズすることができます。\n\n4. **簡単な統合**: 他のAWSサービスとシームレスに統合できるため、データ処理、分析、アプリケーション開発が容易になります。\n\n5. **セキュリティとコンプライアンス**: 企業のデータセキュリティとコンプライアンス要件に対応した機能を提供します。\n\nこのサービスは、開発者がより効率的にAI技術を活用し、革新的なアプリケーションやサービスを構築することを支援することを目的としています。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 11, "outputTokens": 260, "totalTokens": 271, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-03T02:51:52.704000+00:00 2026/12/03/[$LATEST]c7c93b5e96cb4271a2c8f085f99a4cfe REPORT RequestId: 221dbf2d-0859-4da3-80f8-1d6a22543f12	Duration: 4012.42 ms	Billed Duration: 4370 ms	Memory Size: 128 MB	Max Memory Used: 90 MB	Init Duration: 356.59 ms
 ```
 
-- 気づき・疑問：
+- 気づき・疑問
+  - ログに質問の内容が残っているため、個人情報を誤って書き込んだとき明らかに情報が漏洩することになる
 
 ## 宿題
 
