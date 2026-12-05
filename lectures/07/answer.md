@@ -131,14 +131,30 @@
 
 ### 発展1 の記録
 
-<!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
-
-- 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+- 接続先と、使ったモデル
+  - Gemini API（`generativelanguage.googleapis.com/v1beta`）の `gemini-3.5-flash-lite`
+- API の仕様
+  - 認証：ヘッダー `x-goog-api-key`
+  - リクエスト
+    - `POST .../models/<モデル>:generateContent`
+    - 本文：`contents`（役割：`user`・`model`／本文：`parts`）と `generationConfig`（`maxOutputTokens`・`temperature`・`topP`）
+  - レスポンス
+    - 回答：`candidates[0].content.parts[0].text`
+    - トークン数：`usageMetadata`
+  - 画面とやりとりする会話の履歴は `assistant` のままにし、Gemini に送るときに `model` に差し替えた
+- API キーの渡し方
+  - AWS CLI で Secrets Manager に `simplechat/gemini-api-key` として保存し、Terraform は `data "aws_secretsmanager_secret"` で ARN だけを読む
+  - Lambda の実行ロールに、このシークレットだけを対象にした `secretsmanager:GetSecretValue` を別のポリシーで付け、環境変数で ARN を渡す
+  - Lambda は初回に `get_secret_value` で読み、グローバル変数に入れて使い回す
+  - plan は `Plan: 1 to add, 1 to change, 0 to destroy.`（ポリシーの追加と、`aws_lambda_function.chat` の `source_code_hash`・環境変数の更新）
+- 観測した失敗と、その原因・修正の根拠
+  - なし
+- 動作の結果
+  - 2026-12-05 05:21 UTC に「Amazon Bedrock とは何ですか？簡単に教えて」を送った
+  - モデルは `gemini-3.5-flash-lite`
+  - 入力 10 ・出力 255 トークン、`finishReason` は `STOP`
+  - `Duration` 9117 ms（初回のため `Init Duration` 380 ms を含む）。うち Gemini の応答待ちが 6.86 秒、キーの読み出しが 2.26 秒
+  - Nova Lite と違い、他社のモデルを選んで使えることや、入力が学習に使われないことを挙げ、要点を押さえていた
 
 ### 発展2 の記録
 
