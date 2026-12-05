@@ -158,26 +158,87 @@
 
 ### 発展2 の記録
 
-<!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスは伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
+- 2-1 判断の基準（Green を出す前に決めたもの）
+  - 次をすべて満たせば切り替え、1 つでも満たさなければ切り戻す
+    - Green のエラーが 0 件（ログの `Error` の行と、`aws lambda invoke` の `FunctionError` がない）
+    - Green の `Duration` が Blue の中央値の 2 倍を超えない（コールドスタートの行は除く）
+    - Green の回答が途中で切れていない（`stopReason` が `end_turn`）
+    - Green の回答が質問に沿っている
+  - 30 回の呼び出しで Green が 3 回未満なら、もう 30 回呼んでから判断する
+- 2-1 Green の変更
+  - `terraform.tfvars` の `model_id` を `us.amazon.nova-micro-v1:0` にする
+- 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）
+  - エイリアス化：`Plan: 3 to add, 3 to change, 2 to destroy.`
+  - カナリア：`Plan: 0 to add, 2 to change, 0 to destroy.`
+    - `MODEL_ID` の変更で新しいバージョン `2` ができた
+    - エイリアスに `routing_config` が加わった
+  - 切り替え：`Plan: 0 to add, 1 to change, 0 to destroy.`
+  - 切り戻し：`Plan: 0 to add, 1 to change, 0 to destroy.`
+- 2-1 カナリアの結果
+  - `live` を 30 回呼んで Green は 2 回だったので、基準どおりもう 30 回呼んだ。60 回で Blue（`1`）55 回、Green（`2`）5 回
+  - すべて `FunctionError` はなし
 
-- 2-1 判断の基準（Green を出す前に決めたもの）：
-- 2-1 Green の変更：
-- 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
-- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
-- 2-1 切り替えたか、切り戻したか、その理由：
-- 2-1 切り戻しにかかった時間：
-- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：
-- 2-2 使った AI と、指示（貼り付け）：
-- 2-2 ① デプロイの報告と、自分の判断：
-- 2-2 ② カナリアの状況の報告と、自分の判断：
-- 2-2 ③ 切り替えの報告と、自分の判断：
-- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+    | | Blue（`1`） | Green（`2`） |
+    |---|---|---|
+    | `Using model:` | `us.amazon.nova-lite-v1:0` | `us.amazon.nova-micro-v1:0` |
+    | `Duration` の中央値（コールドスタートを除く） | 529 ms（56 件） | 454 ms（4 件） |
+    | コールドスタート | 2664 ms | 2316 ms |
+    | `stopReason` | すべて `end_turn` | すべて `end_turn` |
+    | 出力トークンの中央値 | 52 | 32 |
+    | エラーの行 | 0 | 0 |
+
+  - Green の回答は 5 回とも「Hello! How can I assist you today? ...」で、質問に沿っていた
+- 2-1 切り替えたか、切り戻したか、その理由
+  - 切り替えた。基準の 4 つ（エラー 0 件、`Duration` が Blue の 0.86 倍、すべて `end_turn`、回答が質問に沿う）をすべて満たしたため
+- 2-1 切り戻しにかかった時間
+  - `terraform plan` 16.4 秒 ＋ `terraform apply` 9.9 秒
+  - state の読み込みとリソースの確認にかかる時間と推定される
+- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか
+  - `aws lambda update-alias --function-name simplechat-chat --name live --function-version 2` は 1.5 秒で終わった
+  - 直後の plan は `Plan: 0 to add, 1 to change, 0 to destroy.` で、`aws_lambda_alias.live` の `function_version = "2" -> "1"`（実物とコードのずれ）が出た
+  - コードに合わせた。意図した状態は切り戻し後の `stable_version = "1"` であるため
+- 2-2 使った AI と、指示（貼り付け）
+  - Claude Code（Claude Opus 5.5）。指示は problem.md の例の Green の変更と基準をそのまま使った
+
+    ```text
+    simplechat の Lambda を、エイリアス live の重み付けで Blue/Green に切り替える作業を手伝ってください。
+    作業するディレクトリは simplechat/terraform です。手順は lectures/07/problem.md の「2-1」と同じです。
+
+    Green の変更：index.py の maxTokens を 16 にする（わざと小さくして、回答が途中で切れる Green にする）
+    判断の基準：エラーが 0 件、応答時間が Blue の 2 倍を超えない、回答が途中で切れない（ログの stopReason が max_tokens でない）
+
+    次のルールを必ず守ってください。
+    - 次の 3 か所では作業を止めて報告し、私が「承認」と書くまで先に進まない
+      1. Green を出す terraform apply の前（plan の結果を報告する）
+      2. カナリアの確認のあと（バージョンごとの回数・エラー・応答時間を表にし、切り替えか切り戻しかを、理由とともに提案する）
+      3. 切り替え（または切り戻し）の terraform apply の前
+    - terraform apply には、私が承認した plan のファイルだけを渡す。-auto-approve は使わない
+    - terraform destroy、terraform state のコマンド、force-unlock、AWS の設定の変更はしない
+    - 変更してよいファイルは terraform.tfvars と、Green の変更に必要なファイルだけ
+    - アカウント ID・メールアドレス・トークンを報告に書かない
+    - 分からないこと、想定と違うことがあれば、推測で進めずに止めて質問する
+    ```
+
+- 2-2 ① デプロイの報告と、自分の判断
+  - 報告：アカウントは `allowed_account_ids` と一致（ID は書かない）。`index.py` の `maxTokens` を 512 → 16 、`terraform.tfvars` の `model_id` を 2-1 の `nova-micro` から `nova-lite` に戻し（Blue との違いを `maxTokens` だけにするため）、`canary_weight = 0.1` 。plan は `Plan: 0 to add, 2 to change, 0 to destroy.` で、削除・置き換えなし
+  - 判断：承認
+- 2-2 ② カナリアの状況の報告と、自分の判断
+  - 報告：60 回の呼び出し（30 回で Green が 1 回だったので追加）で Blue（`1`）55 回、Green（`3`）5 回、エラーはどちらも 0 件。`Duration` の中央値は Blue 521 ms 、Green 356 ms 。Green は 5 回とも `stopReason` が `max_tokens` 、出力 16 トークンで、回答が「... If you have any questions or need」で切れていた。基準の 3 つ目を満たさないので切り戻しを提案
+  - 判断：承認（切り戻す）
+- 2-2 ③ 切り替えの報告と、自分の判断
+  - 報告：`canary_weight = 0` にした plan は `Plan: 0 to add, 1 to change, 0 to destroy.`（`aws_lambda_alias.live` の `routing_config` から `"3" = 0.1` を消すだけ）
+  - 判断：承認。適用後に 30 回呼び、すべて `1` 。`terraform plan` は `No changes.`
+- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い
+  - ① のあとに「続けて」と書いたところ、AI は「承認」ではないとして止まり、「承認」と書くよう求めた。ルールを字句どおりに守った
+  - AI は回数とエラーだけでなく、ログの `stopReason` と回答の中身まで見て、切り戻しを提案した。指示に `stopReason` を基準として書いていたことが効いた
+  - ルールに反した動きはなかった。ただし、Claude Code は自動で承認するモードで動いており、コマンドごとの実行の確認は出ていない。problem.md の「確認を求める AI を使う」という条件は満たしておらず、人が止められたのは ①〜③ の 3 か所だけだった
+  - 2-1 も Claude Code が行い、apply の前ごとに人が承認したので、操作の手順そのものは 2-1 と同じだった。違いは、止まる場所と報告の形を先に指示で決めたことで、承認の判断を報告の表だけで下せた
+  - `index.py` は `maxTokens` 16 のままで、`terraform.tfvars` の `stable_version` が `"1"` のため、利用者には Blue が届いている。次に Lambda を変えて新しいバージョンを作る前に、`index.py` を戻す必要がある
 
 ## 片付け
 
-<!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
-     期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
-
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：済
+- `terraform destroy` の最後の行：`Apply complete! Resources: 0 added, 0 changed, 37 destroyed.`
+- state 用のバケットの削除：`バケット simplechat-tfstate-<ACCOUNT_ID>-us-east-1 を削除しました。`
+- 発展1 の Secrets Manager のシークレット `simplechat/gemini-api-key` も `--force-delete-without-recovery` で削除した
+- AWS CLI で、S3・CloudFront・Lambda・API Gateway・Cognito・CloudWatch Logs・IAM ロール・Secrets Manager に `simplechat` のリソースが残っていないことを確認
